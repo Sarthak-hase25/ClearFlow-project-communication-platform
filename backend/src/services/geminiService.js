@@ -10,7 +10,7 @@ const { GoogleGenAI } = require('@google/genai');
 // ─── Configuration ────────────────────────────────────────────────────────────
 
 /**
- * The Gemini model used for ArchFlow communication analysis.
+ * The Gemini model used for ClearFlow communication analysis.
  * - gemini-3.6-flash: Latest Google GenAI flash model, fast, cost-efficient, multimodal.
  *   Ideal for summarization and structured extraction on a hackathon budget.
  *
@@ -55,7 +55,7 @@ function normalizeDate(val) {
 
 // ─── System Prompt for Communication Analysis ─────────────────────────────────
 
-const ANALYSIS_SYSTEM_PROMPT = `You are ArchFlow AI, an expert architectural and construction project intelligence engine.
+const ANALYSIS_SYSTEM_PROMPT = `You are ClearFlow AI, an expert architectural and construction project intelligence engine.
 Analyze the provided communication and extract project intelligence strictly as JSON.
 
 OUTPUT SCHEMA:
@@ -111,7 +111,7 @@ CRITICAL ANTI-HALLUCINATION RULE:
 // ─── Validation & Normalization ───────────────────────────────────────────────
 
 /**
- * Validates and normalizes raw JSON returned by Gemini against ArchFlow requirements.
+ * Validates and normalizes raw JSON returned by Gemini against ClearFlow requirements.
  * Ensures missing arrays become [] and missing optional attributes become null.
  *
  * @param  {Object} data   The parsed JSON from Gemini.
@@ -284,9 +284,9 @@ async function analyzeCommunication(communication) {
       let rawData;
       try {
         rawData = JSON.parse(response.text);
-      } catch (parseErr) {
-        console.error('[gemini-service] Failed to parse JSON response:', response.text);
-        throw new Error('Gemini response was not valid JSON: ' + parseErr.message);
+      } catch {
+        console.error('Communication analysis returned invalid JSON.');
+        throw new Error('Gemini response was not valid JSON.');
       }
 
       return validateAndNormalizeAnalysis(rawData);

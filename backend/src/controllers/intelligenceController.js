@@ -1,26 +1,16 @@
 'use strict';
 
 const mongoose = require('mongoose');
-const Project  = require('../models/Project');
 const Insight  = require('../models/Insight');
 const Action   = require('../models/Action');
 const Decision = require('../models/Decision');
 const Risk     = require('../models/Risk');
+const { canAccessProject, accessibleChildFilter, lockProject } = require('../security/projectAccess');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function isValidObjectId(id) {
   return mongoose.Types.ObjectId.isValid(id);
-}
-
-/** Verify a project exists; returns the project or sends 404. */
-async function requireProject(projectId, res) {
-  const project = await Project.findById(projectId);
-  if (!project) {
-    res.status(404).json({ success: false, message: 'Project not found' });
-    return null;
-  }
-  return project;
 }
 
 // ─── Controllers ─────────────────────────────────────────────────────────────
@@ -39,8 +29,9 @@ async function getProjectIntelligence(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await requireProject(projectId, res);
-    if (!project) return;
+    if (!await canAccessProject(projectId, req.user)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
 
     const [insights, actions, decisions, risks] = await Promise.all([
       Insight.find({ projectId }).sort({ createdAt: -1 }),
@@ -76,8 +67,9 @@ async function getProjectInsights(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await requireProject(projectId, res);
-    if (!project) return;
+    if (!await canAccessProject(projectId, req.user)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
 
     const insights = await Insight.find({ projectId }).sort({ createdAt: -1 });
 
@@ -100,8 +92,9 @@ async function getProjectActions(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await requireProject(projectId, res);
-    if (!project) return;
+    if (!await canAccessProject(projectId, req.user)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
 
     const actions = await Action.find({ projectId }).sort({ createdAt: -1 });
 
@@ -124,8 +117,9 @@ async function getProjectDecisions(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await requireProject(projectId, res);
-    if (!project) return;
+    if (!await canAccessProject(projectId, req.user)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
 
     const decisions = await Decision.find({ projectId }).sort({ createdAt: -1 });
 
@@ -148,8 +142,9 @@ async function getProjectRisks(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await requireProject(projectId, res);
-    if (!project) return;
+    if (!await canAccessProject(projectId, req.user)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
 
     const risks = await Risk.find({ projectId }).sort({ createdAt: -1 });
 
@@ -172,11 +167,9 @@ async function getInsightById(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid insight ID' });
     }
 
-    let insight = await Insight.findById(id);
-    if (!insight) {
-      // Fallback: check if id is a communicationId
-      insight = await Insight.findOne({ communicationId: id });
-    }
+    const filter = await accessibleChildFilter(Insight, { _id: id }, req.user) ||
+      await accessibleChildFilter(Insight, { communicationId: id }, req.user);
+    const insight = filter && await Insight.findOne(filter);
 
     if (!insight) {
       return res.status(404).json({ success: false, message: 'Insight not found' });
@@ -210,11 +203,11 @@ async function updateActionStatus(req, res, next) {
       });
     }
 
-    const action = await Action.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true }
-    );
+    const filter = await accessibleChildFilter(Action, { _id: id }, req.user);
+    const action = filter && await mongoose.connection.transaction(async session => {
+      if (!await lockProject(filter.projectId, req.user, session)) return null;
+      return Action.findOneAndUpdate(filter, { status }, { session, new: true, runValidators: true });
+    });
 
     if (!action) {
       return res.status(404).json({ success: false, message: 'Action not found' });
@@ -252,11 +245,11 @@ async function updateDecisionStatus(req, res, next) {
       });
     }
 
-    const decision = await Decision.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true }
-    );
+    const filter = await accessibleChildFilter(Decision, { _id: id }, req.user);
+    const decision = filter && await mongoose.connection.transaction(async session => {
+      if (!await lockProject(filter.projectId, req.user, session)) return null;
+      return Decision.findOneAndUpdate(filter, { status }, { session, new: true, runValidators: true });
+    });
 
     if (!decision) {
       return res.status(404).json({ success: false, message: 'Decision not found' });

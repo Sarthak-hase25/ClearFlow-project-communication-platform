@@ -1,27 +1,31 @@
 {
-  "name": "archflow-backend",
+  "name": "clearflow-backend",
   "version": "1.0.0",
-  "description": "ArchFlow backend API — Node.js + Express + MongoDB Atlas",
+  "description": "ClearFlow backend API — Node.js + Express + MongoDB Atlas",
   "main": "src/server.js",
   "type": "commonjs",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon --watch src src/server.js",
-    "test": "node scripts/test-phase3f.js"
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js",
+    "sample-login": "node scripts/sample-login.js"
   },
   "dependencies": {
     "@google/genai": "^2.22.0",
+    "cookie": "^2.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.19.2",
-    "mongoose": "^8.5.1"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.4"
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "mongoose": "^8.24.12"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.12.0"
   },
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "devDependencies": {
+    "mongodb-memory-server-core": "^11.4.0"
+  }
 }

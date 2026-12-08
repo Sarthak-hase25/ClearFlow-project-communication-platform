@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 /**
  * Communication
  *
- * THE most important model in ArchFlow. Represents an original project
+ * THE most important model in ClearFlow. Represents an original project
  * communication exactly as captured — email, site update, drawing note, etc.
  *
  * CRITICAL: The original `content` field must NEVER be overwritten or replaced
@@ -28,6 +28,9 @@ const communicationSchema = new mongoose.Schema(
       default: null,
     },
 
+    postedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    postedByName: { type: String, maxlength: 100, default: null },
+
     senderRole: {
       type: String,
       trim: true,
@@ -41,6 +44,7 @@ const communicationSchema = new mongoose.Schema(
       enum: {
         values: [
           'client',
+          'team_update',
           'architect',
           'contractor',
           'supplier',

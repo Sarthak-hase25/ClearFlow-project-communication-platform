@@ -13,7 +13,7 @@
 
 require('dotenv').config();
 
-console.log('\n🔍  ArchFlow — Model Verification\n');
+console.log('\n🔍  ClearFlow — Model Verification\n');
 
 // ─── 1. Import all models ─────────────────────────────────────────────────────
 const models = {

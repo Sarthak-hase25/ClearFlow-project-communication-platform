@@ -1,10 +1,25 @@
-# ArchFlow — API Documentation
+# ClearFlow — API Documentation
 
 > Phase 3C  
 > Base URL: `http://localhost:5000`  
 > All responses are JSON. All error responses follow `{ "success": false, "message": "..." }`.
 
----
+## Authentication and project access
+
+`GET /api/health` is public. Register with `POST /api/auth/register` using `name`, `email`, and a password of 15 to 128 characters. Sign in with `POST /api/auth/login` using `email` and `password` to receive an HTTP-only session cookie. `GET /api/auth/session` returns the current account name and `POST /api/auth/logout` expires the session. Include the cookie on authenticated requests and `X-ArchFlow-Request: 1` on all writes. Use `application/json` for request bodies.
+
+Projects are scoped to the creator and admitted members. Project responses include the caller's role. Both roles can view project records, post communications, and update action and decision status. Admins can modify or delete a project, delete communications, manage access, and analyze communications. Unowned legacy projects remain unavailable.
+
+| Method and path | Access and purpose |
+| --- | --- |
+| `GET /api/workspace` | Signed-in user's project list and shared workspace records |
+| `POST /api/projects/join` | Redeem a project code using JSON `{ "code": "..." }` |
+| `GET /api/projects/:projectId/team` | Admin lists members and unused code metadata |
+| `POST /api/projects/:projectId/codes` | Admin creates a code valid for one use or 24 hours |
+| `DELETE /api/projects/:projectId/codes/:codeId` | Admin revokes an unused code |
+| `DELETE /api/projects/:projectId/members/:memberId` | Admin removes a member's access |
+
+Plaintext codes are returned only when created. New communications include server-assigned `postedBy` and `postedByName` fields.
 
 ## Project APIs
 

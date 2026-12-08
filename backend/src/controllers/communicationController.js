@@ -1,13 +1,13 @@
 'use strict';
 
 const mongoose      = require('mongoose');
-const Project       = require('../models/Project');
 const Communication = require('../models/Communication');
 const Insight       = require('../models/Insight');
 const Action        = require('../models/Action');
 const Decision      = require('../models/Decision');
 const Risk          = require('../models/Risk');
 const { analyzeCommunication, GEMINI_MODEL } = require('../services/geminiService');
+const { canAccessProject, lockProject, accessibleChildFilter, pickStringFields } = require('../security/projectAccess');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -15,87 +15,26 @@ function isValidObjectId(id) {
   return mongoose.Types.ObjectId.isValid(id);
 }
 
-const BLOCKED_FIELDS = ['_id', 'projectId', 'createdAt', 'updatedAt', '__v'];
-
-function sanitize(body) {
-  const clean = { ...body };
-  BLOCKED_FIELDS.forEach(f => delete clean[f]);
-  return clean;
-}
-
-/** Verify a project exists; returns the project or sends 404. */
-async function requireProject(projectId, res) {
-  const project = await Project.findById(projectId);
-  if (!project) {
-    res.status(404).json({ success: false, message: 'Project not found' });
-    return null;
-  }
-  return project;
-}
+const editableFields = ['content', 'sourceType', 'senderName', 'senderRole', 'subject', 'communicationDate'];
 
 /**
- * Persists the validated analysis (Insight, Actions, Decisions, Risks) with
- * duplicate protection and transactional / rollback safety.
+ * Replace the analysis atomically after confirming the source still exists.
  */
-async function persistAnalysis(communication, analysis) {
-  let session = null;
-  let useTransaction = false;
-
-  try {
-    session = await mongoose.startSession();
-    session.startTransaction();
-  } catch {
-    if (session) {
-      session.endSession();
-      session = null;
+async function persistAnalysis(communication, analysis, user) {
+  const links = { projectId: communication.projectId, communicationId: communication._id };
+  return mongoose.connection.transaction(async session => {
+    if (!await lockProject(links.projectId, user, session, true)) return null;
+    if (!await Communication.exists({ _id: links.communicationId, projectId: links.projectId }).session(session)) {
+      return null;
     }
-  }
 
-  const sessionOpt = useTransaction ? { session } : {};
+    const sessionOpt = { session };
+    const insight = await Insight.findOneAndUpdate(links, {
+      $set: { summary: analysis.summary, model: GEMINI_MODEL, analyzedAt: new Date() },
+    }, { ...sessionOpt, new: true, upsert: true, runValidators: true });
 
-  try {
-    // 1. Find or create the 1:1 Insight for this communication
-    let insight = await Insight.findOne(
-      { communicationId: communication._id },
-      null,
-      sessionOpt
-    );
-
-    if (insight) {
-      // Re-analysis: Update existing insight
-      insight.summary = analysis.summary;
-      insight.model = GEMINI_MODEL;
-      insight.analyzedAt = new Date();
-      await insight.save(sessionOpt);
-
-      // Clean up previous AI results to prevent duplicates
-      await Action.deleteMany({ communicationId: communication._id }, sessionOpt);
-      await Decision.deleteMany({ communicationId: communication._id }, sessionOpt);
-      await Risk.deleteMany({ communicationId: communication._id }, sessionOpt);
-    } else {
-      if (useTransaction) {
-        const created = await Insight.create(
-          [
-            {
-              projectId: communication.projectId,
-              communicationId: communication._id,
-              summary: analysis.summary,
-              model: GEMINI_MODEL,
-              analyzedAt: new Date(),
-            },
-          ],
-          sessionOpt
-        );
-        insight = created[0];
-      } else {
-        insight = await Insight.create({
-          projectId: communication.projectId,
-          communicationId: communication._id,
-          summary: analysis.summary,
-          model: GEMINI_MODEL,
-          analyzedAt: new Date(),
-        });
-      }
+    for (const Model of [Action, Decision, Risk]) {
+      await Model.deleteMany(links, sessionOpt);
     }
 
     // 2. Persist Actions
@@ -147,33 +86,9 @@ async function persistAnalysis(communication, analysis) {
       risks = await Risk.insertMany(riskDocs, sessionOpt);
     }
 
-    if (useTransaction) {
-      await session.commitTransaction();
-    }
-
     return { insight, actions, decisions, risks };
-  } catch (err) {
-    if (useTransaction && session) {
-      await session.abortTransaction();
-    } else {
-      // Safe fallback rollback: delete any partial results created for this communication
-      try {
-        await Action.deleteMany({ communicationId: communication._id });
-        await Decision.deleteMany({ communicationId: communication._id });
-        await Risk.deleteMany({ communicationId: communication._id });
-      } catch (cleanupErr) {
-        console.error('[analyze-controller] Fallback rollback error:', cleanupErr.message);
-      }
-    }
-    throw err;
-  } finally {
-    if (session) {
-      session.endSession();
-    }
-  }
+  });
 }
-
-// ─── Controllers ─────────────────────────────────────────────────────────────
 
 /**
  * POST /api/projects/:projectId/communications
@@ -189,15 +104,21 @@ async function createCommunication(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await requireProject(projectId, res);
-    if (!project) return; // response already sent
-
-    const data = sanitize(req.body);
-
-    const communication = await Communication.create({
-      ...data,
-      projectId,
+    const data = pickStringFields(req.body, editableFields);
+    const communication = await mongoose.connection.transaction(async session => {
+      if (!await lockProject(projectId, req.user, session)) return null;
+      const [created] = await Communication.create([{
+        ...data,
+        senderName: data.sourceType === 'team_update' ? req.user.name : data.senderName,
+        projectId,
+        postedBy: req.user._id,
+        postedByName: req.user.name,
+      }], { session });
+      return created;
     });
+    if (!communication) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
 
     res.status(201).json({ success: true, data: communication });
   } catch (err) {
@@ -218,8 +139,9 @@ async function getProjectCommunications(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await requireProject(projectId, res);
-    if (!project) return;
+    if (!await canAccessProject(projectId, req.user)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
 
     const [communications, insights] = await Promise.all([
       Communication.find({ projectId }).sort({ createdAt: -1 }).lean(),
@@ -255,12 +177,13 @@ async function getCommunicationById(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid communication ID' });
     }
 
-    const communication = await Communication.findById(id).lean();
+    const filter = await accessibleChildFilter(Communication, { _id: id }, req.user);
+    const communication = filter && await Communication.findOne(filter).lean();
     if (!communication) {
       return res.status(404).json({ success: false, message: 'Communication not found' });
     }
 
-    const insight = await Insight.findOne({ communicationId: id }).select('_id').lean();
+    const insight = await Insight.findOne({ communicationId: id, projectId: filter.projectId }).select('_id').lean();
     const enrichedComm = {
       ...communication,
       hasInsight: Boolean(insight),
@@ -287,18 +210,20 @@ async function deleteCommunication(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid communication ID' });
     }
 
-    const communication = await Communication.findByIdAndDelete(id);
+    const filter = await accessibleChildFilter(Communication, { _id: id }, req.user, true);
+    const communication = filter && await mongoose.connection.transaction(async session => {
+      if (!await lockProject(filter.projectId, req.user, session, true)) return null;
+      const deleted = await Communication.findOneAndDelete(filter, { session });
+      if (!deleted) return null;
+      const links = { communicationId: id, projectId: filter.projectId };
+      for (const Model of [Insight, Action, Decision, Risk]) {
+        await Model.deleteMany(links, { session });
+      }
+      return deleted;
+    });
     if (!communication) {
       return res.status(404).json({ success: false, message: 'Communication not found' });
     }
-
-    // Cascade delete any associated AI intelligence records
-    await Promise.all([
-      Insight.deleteMany({ communicationId: id }),
-      Action.deleteMany({ communicationId: id }),
-      Decision.deleteMany({ communicationId: id }),
-      Risk.deleteMany({ communicationId: id }),
-    ]);
 
     res.json({
       success: true,
@@ -317,7 +242,7 @@ async function deleteCommunication(req, res, next) {
  * creates/updates the 1:1 Insight record, and persists all extracted items with
  * full source traceability.
  */
-async function analyzeCommunicationHandler(req, res, next) {
+async function authorizeAnalysis(req, res, next) {
   try {
     const { id } = req.params;
 
@@ -325,17 +250,27 @@ async function analyzeCommunicationHandler(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid communication ID' });
     }
 
-    const communication = await Communication.findById(id);
+    const filter = await accessibleChildFilter(Communication, { _id: id }, req.user, true);
+    const communication = filter && await Communication.findOne(filter);
     if (!communication) {
       return res.status(404).json({ success: false, message: 'Communication not found' });
     }
+    req.communicationForAnalysis = communication;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
 
+async function analyzeCommunicationHandler(req, res, next) {
+  try {
+    const communication = req.communicationForAnalysis;
     // Call the Gemini service layer
     let analysis;
     try {
       analysis = await analyzeCommunication(communication);
     } catch (aiErr) {
-      console.error('[analyze-controller] AI analysis error:', aiErr.message);
+      console.error('Communication analysis provider request failed.');
       const isConfigError = aiErr.message && aiErr.message.includes('GEMINI_API_KEY');
       const isQuotaError =
         aiErr.status === 429 ||
@@ -362,7 +297,10 @@ async function analyzeCommunicationHandler(req, res, next) {
     }
 
     // Persist Insight, Actions, Decisions, and Risks with duplicate protection
-    const persisted = await persistAnalysis(communication, analysis);
+    const persisted = await persistAnalysis(communication, analysis, req.user);
+    if (!persisted) {
+      return res.status(404).json({ success: false, message: 'Communication not found' });
+    }
 
     return res.json({
       success: true,
@@ -384,5 +322,6 @@ module.exports = {
   getProjectCommunications,
   getCommunicationById,
   deleteCommunication,
+  authorizeAnalysis,
   analyzeCommunicationHandler,
 };

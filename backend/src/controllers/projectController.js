@@ -7,6 +7,8 @@ const Insight       = require('../models/Insight');
 const Action        = require('../models/Action');
 const Decision      = require('../models/Decision');
 const Risk          = require('../models/Risk');
+const ProjectInvite = require('../models/ProjectInvite');
+const { ownedProject, projectScope, projectFilter, projectView, pickStringFields } = require('../security/projectAccess');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -15,15 +17,7 @@ function isValidObjectId(id) {
   return mongoose.Types.ObjectId.isValid(id);
 }
 
-/** Fields callers are NOT allowed to set directly. */
-const BLOCKED_FIELDS = ['_id', 'createdAt', 'updatedAt', '__v'];
-
-/** Strips blocked fields from a plain object. */
-function sanitize(body) {
-  const clean = { ...body };
-  BLOCKED_FIELDS.forEach(f => delete clean[f]);
-  return clean;
-}
+const editableFields = ['name', 'description', 'status', 'location', 'clientName', 'type'];
 
 // ─── Controllers ─────────────────────────────────────────────────────────────
 
@@ -33,10 +27,10 @@ function sanitize(body) {
  */
 async function createProject(req, res, next) {
   try {
-    const data = sanitize(req.body);
-    const project = await Project.create(data);
+    const data = pickStringFields(req.body, editableFields);
+    const project = await Project.create({ ...data, createdBy: req.user._id });
 
-    res.status(201).json({ success: true, data: project });
+    res.status(201).json({ success: true, data: projectView(project.toObject(), req.user) });
   } catch (err) {
     next(err);
   }
@@ -48,8 +42,8 @@ async function createProject(req, res, next) {
  */
 async function getAllProjects(req, res, next) {
   try {
-    const projects = await Project.find().sort({ createdAt: -1 });
-    res.json({ success: true, data: projects });
+    const projects = await Project.find(projectScope(req.user)).sort({ createdAt: -1 }).lean();
+    res.json({ success: true, data: projects.map(project => projectView(project, req.user)) });
   } catch (err) {
     next(err);
   }
@@ -67,12 +61,12 @@ async function getProjectById(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await Project.findById(id);
+    const project = await Project.findOne(projectFilter(id, req.user)).lean();
     if (!project) {
       return res.status(404).json({ success: false, message: 'Project not found' });
     }
 
-    res.json({ success: true, data: project });
+    res.json({ success: true, data: projectView(project, req.user) });
   } catch (err) {
     next(err);
   }
@@ -90,22 +84,22 @@ async function updateProject(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const updates = sanitize(req.body);
+    const updates = pickStringFields(req.body, editableFields);
 
-    const project = await Project.findByIdAndUpdate(
-      id,
-      updates,
+    const project = await Project.findOneAndUpdate(
+      ownedProject(id, req.user),
+      { $set: updates },
       {
         new: true,          // return the updated document
         runValidators: true, // apply schema validation on update
       }
-    );
+    ).lean();
 
     if (!project) {
       return res.status(404).json({ success: false, message: 'Project not found' });
     }
 
-    res.json({ success: true, data: project });
+    res.json({ success: true, data: projectView(project, req.user) });
   } catch (err) {
     next(err);
   }
@@ -124,19 +118,17 @@ async function deleteProject(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid project ID' });
     }
 
-    const project = await Project.findByIdAndDelete(id);
+    const project = await mongoose.connection.transaction(async session => {
+      const deleted = await Project.findOneAndDelete(ownedProject(id, req.user), { session });
+      if (!deleted) return null;
+      for (const Model of [Communication, Insight, Action, Decision, Risk, ProjectInvite]) {
+        await Model.deleteMany({ projectId: id }, { session });
+      }
+      return deleted;
+    });
     if (!project) {
       return res.status(404).json({ success: false, message: 'Project not found' });
     }
-
-    // Cascade delete all dependent intelligence and communications
-    await Promise.all([
-      Communication.deleteMany({ projectId: id }),
-      Insight.deleteMany({ projectId: id }),
-      Action.deleteMany({ projectId: id }),
-      Decision.deleteMany({ projectId: id }),
-      Risk.deleteMany({ projectId: id }),
-    ]);
 
     res.json({
       success: true,

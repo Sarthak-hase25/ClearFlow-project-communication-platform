@@ -21,7 +21,7 @@ const {
 
 async function runTests() {
   console.log('\n======================================================');
-  console.log(' ARCHFLOW PHASE 3D-2 TEST SUITE');
+  console.log(' CLEARFLOW PHASE 3D-2 TEST SUITE');
   console.log('======================================================\n');
 
   let passed = 0;

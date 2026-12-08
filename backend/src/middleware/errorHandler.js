@@ -1,63 +1,23 @@
-'use strict';
+﻿'use strict';
 
-/**
- * Centralized error handler middleware.
- * Must be registered AFTER all routes.
- *
- * Produces a consistent JSON response shape:
- *   { success: false, message: "..." }
- *
- * Security & Production Hardening:
- * - Stack traces are strictly excluded in production.
- * - Internal 500 error messages are sanitized to prevent information disclosure.
- * - Sensitive strings (e.g. database credentials or tokens) are never leaked.
- */
-function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-vars
-  // Determine HTTP status code
-  let statusCode = err.statusCode || err.status || 500;
+function errorHandler(err, req, res, next) {
+  if (res.headersSent) return next(err);
 
-  // Mongoose validation error → 400
-  if (err.name === 'ValidationError') {
-    statusCode = 400;
-  }
+  let status = Number(err.statusCode || err.status);
+  if (err.name === 'ValidationError' || err.name === 'CastError' || err instanceof URIError) status = 400;
+  if (err.code === 11000) status = 409;
+  if (!Number.isInteger(status) || status < 400 || status > 599) status = 500;
 
-  // Mongoose bad ObjectId → 400
-  if (err.name === 'CastError') {
-    statusCode = 400;
-    err.message = `Invalid ${err.path}: ${err.value}`;
-  }
-
-  // Mongoose duplicate key → 409
-  if (err.code === 11000) {
-    statusCode = 409;
-    const field = Object.keys(err.keyValue || {})[0];
-    err.message = field
-      ? `Duplicate value for field: ${field}`
-      : 'Duplicate key error';
-  }
-
-  const isDev = process.env.NODE_ENV !== 'production';
-
-  // Sanitize message to prevent credential/internal leaks
-  let safeMessage = err.message || 'Internal server error';
-
-  if (!isDev && statusCode === 500) {
-    safeMessage = 'An unexpected server error occurred. Please try again later.';
-  } else if (safeMessage.includes('mongodb://') || safeMessage.includes('mongodb+srv://') || safeMessage.includes('password') || safeMessage.includes('key')) {
-    safeMessage = 'A database or configuration error occurred.';
-  }
-
-  const payload = {
-    success: false,
-    message: safeMessage,
+  const messages = {
+    400: 'Request data is invalid.',
+    403: 'Request is forbidden.',
+    404: 'Resource not found.',
+    409: 'This record conflicts with an existing record.',
+    413: 'Request body is too large.',
+    415: 'Request body format is not supported.',
   };
-
-  // Include stack trace only during development
-  if (isDev && err.stack) {
-    payload.stack = err.stack;
-  }
-
-  res.status(statusCode).json(payload);
+  if (status >= 500) console.error('ClearFlow could not complete a request.');
+  res.status(status).json({ success: false, message: messages[status] || 'Unable to complete the request.' });
 }
 
 module.exports = errorHandler;

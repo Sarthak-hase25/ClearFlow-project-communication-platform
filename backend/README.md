@@ -1,6 +1,8 @@
-# ArchFlow Backend
+# ClearFlow Backend
 
-Node.js + Express + MongoDB Atlas backend for the ArchFlow project management platform.
+Node.js + Express + MongoDB Atlas backend for the ClearFlow project management platform.
+
+For current setup, authentication, tests, and production deployment, see the [repository README](../README.md). The foundation notes below describe the original prototype.
 
 ---
 
@@ -94,7 +96,7 @@ GET /api/health
 ```json
 {
   "success": true,
-  "message": "ArchFlow API is running",
+  "message": "ClearFlow API is running",
   "data": {
     "status": "ok",
     "database": "connected",
@@ -108,7 +110,7 @@ GET /api/health
 ```json
 {
   "success": false,
-  "message": "ArchFlow API is running but database is not connected",
+  "message": "ClearFlow API is running but database is not connected",
   "data": {
     "status": "degraded",
     "database": "disconnected",

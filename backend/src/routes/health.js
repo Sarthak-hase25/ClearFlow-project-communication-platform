@@ -31,12 +31,11 @@ router.get('/', (req, res) => {
   res.status(isHealthy ? 200 : 503).json({
     success: isHealthy,
     message: isHealthy
-      ? 'ArchFlow API is running'
-      : 'ArchFlow API is running but database is not connected',
+      ? 'ClearFlow API is running'
+      : 'ClearFlow API is running but database is not connected',
     data: {
       status: isHealthy ? 'ok' : 'degraded',
       database: dbStatus,
-      environment: process.env.NODE_ENV || 'development',
       timestamp: new Date().toISOString(),
     },
   });

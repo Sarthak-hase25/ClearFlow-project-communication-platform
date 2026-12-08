@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 /**
  * Project
  *
- * Top-level entity in ArchFlow. All communications, insights, actions,
+ * Top-level entity in ClearFlow. All communications, insights, actions,
  * decisions, and risks belong to a project.
  */
 const projectSchema = new mongoose.Schema(
@@ -50,18 +50,27 @@ const projectSchema = new mongoose.Schema(
     type: {
       type: String,
       trim: true,
+      maxlength: 100,
       default: 'Residential',
     },
 
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      default: null, // null until authentication is implemented
+      default: null,
+    },
+
+    memberIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+      default: [],
     },
   },
   {
     timestamps: true,
   }
 );
+
+projectSchema.index({ createdBy: 1, createdAt: -1 });
+projectSchema.index({ memberIds: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Project', projectSchema);

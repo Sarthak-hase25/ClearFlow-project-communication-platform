@@ -5,9 +5,7 @@ const mongoose = require('mongoose');
 /**
  * User
  *
- * Stores identity information for ArchFlow users.
- * Authentication (passwords, sessions, tokens) is NOT implemented here —
- * this model exists only to support project ownership and future auth.
+ * Stores workspace identities and protected sign-in credentials.
  */
 const userSchema = new mongoose.Schema(
   {
@@ -28,14 +26,11 @@ const userSchema = new mongoose.Schema(
       maxlength: [255, 'Email cannot exceed 255 characters'],
     },
 
-    role: {
-      type: String,
-      enum: {
-        values: ['admin', 'member'],
-        message: 'Role must be admin or member',
-      },
-      default: 'member',
-    },
+    passwordHash: { type: String, select: false },
+    // Keep legacy secrets excluded for records that still contain these fields.
+    mfaSecret: { type: String, select: false },
+    inviteHash: { type: String, select: false },
+    authVersion: { type: String, select: false },
   },
   {
     timestamps: true, // adds createdAt and updatedAt automatically

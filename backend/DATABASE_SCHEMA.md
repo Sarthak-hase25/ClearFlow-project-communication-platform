@@ -1,4 +1,4 @@
-# ArchFlow — Database Schema
+# ClearFlow — Database Schema
 
 > Phase 3B  
 > Last updated: September 2026
@@ -7,7 +7,7 @@
 
 ## Overview
 
-ArchFlow's database is built around a single core traceability principle:
+ClearFlow's database is built around a single core traceability principle:
 
 > Every AI-generated action, decision, and risk must be traceable back to the exact original communication that produced it.
 
@@ -43,7 +43,7 @@ Action / Decision / Risk
                                └── communicationId ──→ Communication.content
 ```
 
-This makes it possible to answer: **"Why did ArchFlow create this action?"** by following `communicationId` back to the original text.
+This makes it possible to answer: **"Why did ClearFlow create this action?"** by following `communicationId` back to the original text.
 
 ---
 

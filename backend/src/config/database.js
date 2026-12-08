@@ -24,11 +24,10 @@ async function connectDB() {
         family: 4,
       });
 
-      console.log(`✅  MongoDB connected: ${conn.connection.host}`);
+      console.info('MongoDB connected.');
       return conn;
     } catch (err) {
       if (attempts >= 3) {
-        console.error(`❌  MongoDB connection failed: ${err.message}`);
         throw err;
       }
       console.log(`MongoDB connect attempt ${attempts} timed out, retrying in 2s...`);

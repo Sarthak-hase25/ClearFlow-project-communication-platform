@@ -19,7 +19,7 @@ async function request(path, options = {}) {
 
 async function runTests() {
   console.log('\n======================================================');
-  console.log(' ARCHFLOW PHASE 3F — PERSISTENT INTELLIGENCE TEST SUITE');
+  console.log(' CLEARFLOW PHASE 3F — PERSISTENT INTELLIGENCE TEST SUITE');
   console.log('======================================================\n');
 
   let passed = 0;

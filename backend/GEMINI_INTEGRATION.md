@@ -1,4 +1,4 @@
-# ArchFlow — Gemini Integration Documentation
+# ClearFlow — Gemini Integration Documentation
 
 > **Phases:** 3D-1 (Foundation) & 3D-2 (Real Communication Analysis & Structured Extraction)  
 > **Status:** Complete & Verified  
@@ -9,13 +9,13 @@
 
 ## 1. Purpose
 
-In ArchFlow, Google Gemini is utilized exclusively on the backend to analyze unstructured architectural and construction project communications (such as client emails, site inspection memos, change requests, drawings notes, and contractor WhatsApp messages). The AI engine processes raw communication content and converts it into structured, actionable project intelligence:
+In ClearFlow, Google Gemini is utilized exclusively on the backend to analyze unstructured architectural and construction project communications (such as client emails, site inspection memos, change requests, drawings notes, and contractor WhatsApp messages). The AI engine processes raw communication content and converts it into structured, actionable project intelligence:
 - Concise Project Summaries
 - Action Items (tasks, follow-ups, requested work)
 - Decisions (approvals, confirmations, finalized choices)
 - Risks (blockers, potential delays, material shortages, unresolved dependencies)
 
-ArchFlow maintains full source traceability through stored projectId, communicationId, and insightId references.
+ClearFlow maintains full source traceability through stored projectId, communicationId, and insightId references.
 
 ---
 

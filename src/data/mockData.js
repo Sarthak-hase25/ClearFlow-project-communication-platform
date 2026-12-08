@@ -1,5 +1,5 @@
 // ============================================================
-// ARCHFLOW — MOCK DATA
+// CLEARFLOW — MOCK DATA
 // Realistic data for the "Modern Villa" demo project.
 // This will be replaced by real API calls in later phases.
 // ============================================================

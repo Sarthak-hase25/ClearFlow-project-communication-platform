@@ -54,7 +54,7 @@ export function AnalyzingLoader({ onComplete: _onComplete }) {
         {ANALYSIS_STEPS[currentStepIndex]}
       </h3>
       <p className="text-xs text-gray-400 mb-6 text-center">
-        ArchFlow is extracting actionable project intelligence
+        ClearFlow is extracting actionable project intelligence
       </p>
 
       {/* Progress Steps List */}

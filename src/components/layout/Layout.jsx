@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Menu, X, Building2, LayoutDashboard, FolderOpen, MessageSquare, Zap, CheckCircle, AlertTriangle } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { LegalLinks } from '../../pages/Legal';
 
 const mobileNavItems = [
   { to: '/',              icon: LayoutDashboard, label: 'Dashboard'      },
@@ -13,9 +14,23 @@ const mobileNavItems = [
   { to: '/risks',         icon: AlertTriangle,   label: 'Risks'          },
 ];
 
-export function Layout() {
+export function Layout({ user, onSignOut }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen,   setMobileMenuOpen]   = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [error, setError] = useState('');
+
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setError('');
+    try {
+      await onSignOut();
+    } catch (err) {
+      setError(err.message);
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -24,6 +39,9 @@ export function Layout() {
         <Sidebar
           collapsed={sidebarCollapsed}
           onToggle={() => setSidebarCollapsed(v => !v)}
+          user={user}
+          onSignOut={signOut}
+          signingOut={signingOut}
         />
       </div>
 
@@ -34,7 +52,7 @@ export function Layout() {
             <Building2 className="w-4 h-4 text-white" />
           </div>
           <div>
-            <span className="text-white font-bold text-sm tracking-tight">ArchFlow</span>
+            <span className="text-white font-bold text-sm tracking-tight">ClearFlow</span>
             <span className="hidden sm:inline text-[10px] text-slate-400 font-medium ml-1.5">Project Intelligence</span>
           </div>
         </div>
@@ -66,7 +84,7 @@ export function Layout() {
                   <Building2 className="w-4 h-4 text-white" />
                 </div>
                 <div>
-                  <span className="text-white font-bold text-sm">ArchFlow</span>
+                  <span className="text-white font-bold text-sm">ClearFlow</span>
                   <p className="text-[10px] text-slate-400">Project Intelligence</p>
                 </div>
               </div>
@@ -101,8 +119,11 @@ export function Layout() {
 
             {/* Drawer Footer */}
             <div className="pt-4 mt-auto border-t border-white/10 text-xs text-slate-400">
-              <p className="font-medium text-slate-300">ArchFlow v1.0</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">ArchScale Hackathon 2026</p>
+              <p className="mb-2 break-words font-medium text-slate-300">{user.name}</p>
+              <button type="button" onClick={signOut} disabled={signingOut} className="nav-link">
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+              {error && <p className="mt-2 text-red-300" role="alert">{error}</p>}
             </div>
           </nav>
         </div>
@@ -116,7 +137,9 @@ export function Layout() {
         `}
       >
         <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-8">
+          {error && <p className="mb-3 text-sm text-red-700" role="alert">{error}</p>}
           <Outlet />
+          <LegalLinks />
         </div>
       </main>
     </div>

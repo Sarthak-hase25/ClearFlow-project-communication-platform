@@ -16,7 +16,7 @@ export default function NotFound() {
 
       <h1 className="text-3xl font-bold text-gray-900 mb-2">Page Not Found</h1>
       <p className="text-sm text-gray-500 max-w-md mb-8">
-        The page you are looking for does not exist or may have been relocated in the ArchFlow project workspace.
+        The page you are looking for does not exist or may have been relocated in the ClearFlow project workspace.
       </p>
 
       <div className="flex items-center gap-3">

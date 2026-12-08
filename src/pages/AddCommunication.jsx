@@ -1,18 +1,11 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Sparkles, Wand2, FileText, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Sparkles, FileText, AlertTriangle } from 'lucide-react';
 import { useApp } from '../hooks/useAppState';
 import { AnalyzingLoader } from '../components/ui/LoadingSpinner';
 import { Select } from '../components/ui/Select';
 
-const SOURCES = ['Client', 'Architect', 'Contractor', 'Supplier', 'Consultant', 'Site Update', 'Email', 'Other'];
-
-// Standard demo communication
-const DEMO_SAMPLE = {
-  source: 'Client',
-  sender: 'Rahul Kapoor',
-  message: 'The client approved the living room design, but wants to change the bathroom tiles. Also, the contractor needs the updated electrical drawing before Friday.',
-};
+const SOURCES = ['Team Update', 'Client', 'Architect', 'Contractor', 'Supplier', 'Consultant', 'Site Update', 'Email', 'Other'];
 
 export default function AddCommunication() {
   const { id: projectId } = useParams();
@@ -21,7 +14,7 @@ export default function AddCommunication() {
 
   const [form, setForm] = useState({
     projectId: projectId || '',
-    source:    'Client',
+    source:    'Team Update',
     sender:    '',
     message:   '',
   });
@@ -32,19 +25,7 @@ export default function AddCommunication() {
 
   const activeProjectId = form.projectId || projectId || (projects[0]?.id || '');
   const selectedProject = projects.find(p => p.id === activeProjectId || p._id === activeProjectId);
-
-  const handleLoadDemo = () => {
-    const targetProject = form.projectId || (projects[0]?.id || '');
-    setForm(prev => ({
-      ...prev,
-      projectId: targetProject,
-      source: DEMO_SAMPLE.source,
-      sender: DEMO_SAMPLE.sender,
-      message: DEMO_SAMPLE.message,
-    }));
-    setError('');
-    setSavedCommId(null);
-  };
+  const canAnalyze = selectedProject?.role === 'admin';
 
   // Manual save without calling Gemini (Zero Quota Used)
   const handleManualSave = async (e) => {
@@ -135,14 +116,13 @@ export default function AddCommunication() {
       });
     } catch (err) {
       setAnalyzing(false);
-      console.error('[AddCommunication] Analysis error:', err);
 
       let displayMsg = 'Communication saved! Gemini API analysis could not be completed right now. You can view your saved communication in the workspace and analyze it at any time.';
       const rawMsg = err.message || '';
       if (rawMsg.includes('quota') || rawMsg.includes('RESOURCE_EXHAUSTED') || rawMsg.includes('429')) {
         displayMsg = 'Communication saved to database! Gemini API free-tier quota is currently exhausted. Your message is safely stored in the project workspace and can be re-analyzed whenever quota refreshes.';
       } else if (rawMsg.includes('Unable to connect') || rawMsg.includes('Failed to fetch') || rawMsg.includes('network')) {
-        displayMsg = 'Communication saved, but unable to connect to the ArchFlow backend for AI analysis. Please verify your connection.';
+        displayMsg = 'Communication saved, but unable to connect to the ClearFlow backend for AI analysis. Please verify your connection.';
       }
       setError(displayMsg);
     }
@@ -165,7 +145,7 @@ export default function AddCommunication() {
           Add Project Communication
         </h1>
         <p className="text-sm text-gray-500 mt-1 leading-relaxed">
-          Paste a client message, contractor update, site note, or email and let ArchFlow identify the important actions, decisions, and risks.
+          Paste a client message, contractor update, site note, or email and let ClearFlow identify the important actions, decisions, and risks.
         </p>
       </div>
 
@@ -174,24 +154,7 @@ export default function AddCommunication() {
           <AnalyzingLoader />
         </div>
       ) : (
-        <form onSubmit={handleAnalyze} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-8 space-y-6">
-
-          {/* Quick Demo Shortcut Banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-blue-50/70 border border-blue-100 rounded-xl">
-            <div className="flex items-center gap-2.5 text-xs text-blue-900">
-              <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0" />
-              <span><strong>Hackathon Demo:</strong> Load the standard multi-party test communication.</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleLoadDemo}
-              disabled={analyzing}
-              className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5 self-stretch sm:self-auto cursor-pointer disabled:opacity-50"
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span>Load Demo Message</span>
-            </button>
-          </div>
+        <form onSubmit={canAnalyze ? handleAnalyze : handleManualSave} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-8 space-y-6">
 
           {/* Project Selector */}
           <div>
@@ -234,6 +197,7 @@ export default function AddCommunication() {
           </div>
 
           {/* Sender */}
+          {form.source !== 'Team Update' && (
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
               Sender Name / Role (Optional)
@@ -246,6 +210,7 @@ export default function AddCommunication() {
               onChange={e => setForm(f => ({ ...f, sender: e.target.value }))}
             />
           </div>
+          )}
 
           {/* Message Textarea (The Visual Focus) */}
           <div>
@@ -331,16 +296,17 @@ export default function AddCommunication() {
             </button>
 
             <button
-              type="button"
+              type={canAnalyze ? 'button' : 'submit'}
               disabled={analyzing || savingManual}
-              onClick={handleManualSave}
+              onClick={canAnalyze ? handleManualSave : undefined}
               className="px-4 py-2.5 rounded-xl border border-gray-200 hover:border-gray-300 hover:bg-gray-50 text-gray-700 text-xs sm:text-sm font-semibold transition-all shadow-sm flex items-center justify-center gap-1.5 order-2 sm:order-2 cursor-pointer disabled:opacity-50"
               title="Save communication directly to the project without running Gemini AI analysis"
             >
               <FileText className="w-4 h-4 text-gray-500" />
-              <span>{savingManual ? 'Saving…' : 'Save without AI'}</span>
+              <span>{savingManual ? 'Saving…' : 'Post communication'}</span>
             </button>
 
+            {canAnalyze && (
             <button
               type="submit"
               disabled={analyzing || savingManual}
@@ -349,11 +315,12 @@ export default function AddCommunication() {
               <Sparkles className="w-4 h-4" />
               <span>{analyzing ? 'Analyzing Communication…' : 'Save & Analyze with AI'}</span>
             </button>
+            )}
           </div>
 
-          <p className="text-[11px] text-gray-400 text-center font-normal">
-            AI-generated insights will be extracted and presented with source traceability.
-          </p>
+          {canAnalyze && <p className="text-[11px] text-gray-400 text-center font-normal">
+            Analysis sends this communication to Google Gemini.
+          </p>}
         </form>
       )}
     </div>

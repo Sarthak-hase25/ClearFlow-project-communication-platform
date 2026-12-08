@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
 
 // ─── Context ──────────────────────────────────────────────────
@@ -17,73 +17,28 @@ export function AppProvider({ children }) {
 
   // Loading and error states
   const [loadingProjects, setLoadingProjects] = useState(true);
-  const [loadingComms, setLoadingComms] = useState(false);
-  const [loadingIntelligence, setLoadingIntelligence] = useState(false);
+  const [loadingComms, setLoadingComms] = useState(true);
+  const [loadingIntelligence, setLoadingIntelligence] = useState(true);
   const [apiError, setApiError] = useState(null);
 
   // ─── Load Projects, Communications, and Intelligence on Mount ──
-  const loadInitialData = useCallback(async (silent = false) => {
+  const latestLoad = useRef(0);
+  const loadInitialData = useCallback(async () => {
+    const load = ++latestLoad.current;
     try {
-      if (!silent) {
-        setLoadingProjects(true);
-        setApiError(null);
-      }
-
-      const fetchedProjects = await api.getProjects();
-      setProjects(fetchedProjects);
-      if (!silent) setLoadingProjects(false);
-
-      // Fetch communications and intelligence for all loaded projects
-      if (fetchedProjects.length > 0) {
-        if (!silent) {
-          setLoadingComms(true);
-          setLoadingIntelligence(true);
-        }
-
-        const projectDataPromises = fetchedProjects.map(async (p) => {
-          const [comms, intelligence] = await Promise.all([
-            api.getCommunications(p.id).catch(err => {
-              console.error(`[ArchFlow] Failed to load comms for project ${p.id}:`, err);
-              return [];
-            }),
-            api.getProjectIntelligence(p.id).catch(err => {
-              console.error(`[ArchFlow] Failed to load intelligence for project ${p.id}:`, err);
-              return { insights: [], actions: [], decisions: [], risks: [] };
-            }),
-          ]);
-          return { comms, intelligence };
-        });
-
-        const results = await Promise.all(projectDataPromises);
-        const allComms = results.flatMap(r => r.comms);
-        const allInsights = results.flatMap(r => r.intelligence.insights || []);
-        const allActions = results.flatMap(r => r.intelligence.actions || []);
-        const allDecisions = results.flatMap(r => r.intelligence.decisions || []);
-        const allRisks = results.flatMap(r => r.intelligence.risks || []);
-
-        // Cross-reference insights with communications to ensure hasInsight and insightId are 100% synchronized
-        const insightMap = new Map(allInsights.map(i => [i.communicationId, i.id]));
-        const syncedComms = allComms.map(c => ({
-          ...c,
-          hasInsight: Boolean(c.hasInsight || insightMap.has(c.id) || insightMap.has(c._id)),
-          insightId: c.insightId || insightMap.get(c.id) || insightMap.get(c._id) || null,
-        }));
-
-        setComms(syncedComms);
-        setInsights(allInsights);
-        setActions(allActions);
-        setDecisions(allDecisions);
-        setRisks(allRisks);
-
-        if (!silent) {
-          setLoadingComms(false);
-          setLoadingIntelligence(false);
-        }
-      }
+      const workspace = await api.getWorkspace();
+      if (load !== latestLoad.current) return;
+      setProjects(workspace.projects);
+      setComms(workspace.communications);
+      setInsights(workspace.insights);
+      setActions(workspace.actions);
+      setDecisions(workspace.decisions);
+      setRisks(workspace.risks);
+      setApiError(null);
     } catch (err) {
-      console.error('[ArchFlow] Failed to load projects from API:', err);
-      if (!silent) {
-        setApiError(err.message || 'Failed to connect to ArchFlow backend');
+      if (load === latestLoad.current) setApiError(err.message || 'Failed to load the workspace.');
+    } finally {
+      if (load === latestLoad.current) {
         setLoadingProjects(false);
         setLoadingComms(false);
         setLoadingIntelligence(false);
@@ -92,22 +47,24 @@ export function AppProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    // Initial mount data load
-    loadInitialData(false);
+    // Cancel the queued initial load if the workspace unmounts immediately.
+    const initialLoad = window.setTimeout(loadInitialData, 0);
 
-    // Live background sync: refresh data silently every 10 seconds without resetting loaders
+    // Refresh collaborative changes while the workspace is visible.
     const intervalId = setInterval(() => {
-      loadInitialData(true);
-    }, 10000);
+      if (document.visibilityState === 'visible') loadInitialData();
+    }, 15000);
 
     // Live revalidation when the user tabs back into the browser window
     const handleWindowFocus = () => {
-      loadInitialData(true);
+      loadInitialData();
     };
     window.addEventListener('focus', handleWindowFocus);
 
     return () => {
+      window.clearTimeout(initialLoad);
       clearInterval(intervalId);
+      latestLoad.current += 1;
       window.removeEventListener('focus', handleWindowFocus);
     };
   }, [loadInitialData]);
@@ -126,7 +83,6 @@ export function AppProvider({ children }) {
       setLoadingComms(false);
       return fetched;
     } catch (err) {
-      console.error(`[ArchFlow] Error fetching communications for ${projectId}:`, err);
       setLoadingComms(false);
       throw err;
     }
@@ -159,7 +115,6 @@ export function AppProvider({ children }) {
       setLoadingIntelligence(false);
       return intel;
     } catch (err) {
-      console.error(`[ArchFlow] Error fetching intelligence for ${projectId}:`, err);
       setLoadingIntelligence(false);
       throw err;
     }
@@ -180,8 +135,7 @@ export function AppProvider({ children }) {
         });
       }
       return fetched;
-    } catch (err) {
-      console.error(`[ArchFlow] Error fetching communication ${commId}:`, err);
+    } catch {
       return null;
     }
   }, [communications]);
@@ -201,8 +155,7 @@ export function AppProvider({ children }) {
         });
       }
       return fetched;
-    } catch (err) {
-      console.error(`[ArchFlow] Error fetching insight ${insightId}:`, err);
+    } catch {
       return null;
     }
   }, [insights]);
@@ -214,10 +167,9 @@ export function AppProvider({ children }) {
     );
     try {
       await api.updateActionStatus(actionId, newStatus);
-    } catch (err) {
-      console.error(`[ArchFlow] Failed to persist action status for ${actionId}:`, err);
+    } catch {
       // Silently re-sync state on unexpected error
-      loadInitialData(true);
+      loadInitialData();
     }
   };
 
@@ -227,10 +179,9 @@ export function AppProvider({ children }) {
     );
     try {
       await api.updateDecisionStatus(decisionId, newStatus);
-    } catch (err) {
-      console.error(`[ArchFlow] Failed to persist decision status for ${decisionId}:`, err);
+    } catch {
       // Silently re-sync state on unexpected error
-      loadInitialData(true);
+      loadInitialData();
     }
   };
 
@@ -293,43 +244,37 @@ export function AppProvider({ children }) {
 
   // ─── Add new project via API ────────────────────────────────
   const addProject = async (projectData) => {
-    try {
-      const created = await api.createProject(projectData);
-      setProjects(prev => [created, ...prev]);
-      return created;
-    } catch (err) {
-      console.error('[ArchFlow] Error creating project:', err);
-      throw err;
-    }
+    const created = await api.createProject(projectData);
+    setProjects(prev => [created, ...prev.filter(project => project.id !== created.id)]);
+    loadInitialData();
+    return created;
+  };
+
+  const joinProject = async (code) => {
+    const project = await api.joinProject(code);
+    setProjects(current => [project, ...current.filter(item => item.id !== project.id)]);
+    loadInitialData();
+    return project;
   };
 
   // ─── Delete project via API ─────────────────────────────────
   const deleteProject = async (projectId) => {
-    try {
-      await api.deleteProject(projectId);
-      setProjects(prev => prev.filter(p => p.id !== projectId && p._id !== projectId));
-      setComms(prev => prev.filter(c => c.projectId !== projectId));
-      setActions(prev => prev.filter(a => a.projectId !== projectId));
-      setDecisions(prev => prev.filter(d => d.projectId !== projectId));
-      setRisks(prev => prev.filter(r => r.projectId !== projectId));
-      setInsights(prev => prev.filter(i => i.projectId !== projectId));
-      return true;
-    } catch (err) {
-      console.error('[ArchFlow] Error deleting project:', err);
-      throw err;
-    }
+    await api.deleteProject(projectId);
+    setProjects(prev => prev.filter(p => p.id !== projectId && p._id !== projectId));
+    setComms(prev => prev.filter(c => c.projectId !== projectId));
+    setActions(prev => prev.filter(a => a.projectId !== projectId));
+    setDecisions(prev => prev.filter(d => d.projectId !== projectId));
+    setRisks(prev => prev.filter(r => r.projectId !== projectId));
+    setInsights(prev => prev.filter(i => i.projectId !== projectId));
+    return true;
   };
 
   // ─── Add new communication via API ──────────────────────────
   const createCommunication = async (projectId, commData) => {
-    try {
-      const created = await api.createCommunication(projectId, commData);
-      setComms(prev => [created, ...prev]);
-      return created;
-    } catch (err) {
-      console.error('[ArchFlow] Error creating communication:', err);
-      throw err;
-    }
+    const created = await api.createCommunication(projectId, commData);
+    setComms(prev => [created, ...prev.filter(item => item.id !== created.id)]);
+    loadInitialData();
+    return created;
   };
 
   // ─── Selectors ──────────────────────────────────────────────
@@ -422,7 +367,12 @@ export function AppProvider({ children }) {
       loadingComms,
       loadingIntelligence,
       apiError,
-      refreshData: loadInitialData,
+      refreshData: () => {
+        setLoadingProjects(true);
+        setApiError(null);
+        return loadInitialData();
+      },
+      joinProject,
       fetchProjectCommunications,
       fetchProjectIntelligence,
       fetchCommunicationById,

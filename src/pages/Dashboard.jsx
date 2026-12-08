@@ -1,18 +1,18 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   MessageSquare, Zap, CheckCircle, AlertTriangle,
-  ArrowRight, Clock, Sparkles, Building2
+  ArrowRight, Clock
 } from 'lucide-react';
 import { useApp } from '../hooks/useAppState';
 import { SourceBadge } from '../components/ui/Badges';
 import { PageLoader } from '../components/ui/LoadingSpinner';
-import { formatRelativeTime, getTimeGreeting, getPriorityColor, getSeverityColor } from '../utils/formatters';
+import { formatRelativeTime, getPriorityColor, getSeverityColor } from '../utils/formatters';
 
 function StatCard({ icon: Icon, label, value, color = 'blue', subtext, isActionable = false, onClick }) {
   const styles = {
     red: {
       card: isActionable
-        ? 'bg-gradient-to-br from-red-50/70 to-white border-red-200/80 shadow-sm hover:border-red-300 ring-1 ring-red-100'
+        ? 'bg-red-50/60 border-red-200/80 shadow-sm hover:border-red-300'
         : 'bg-white border-gray-100 hover:border-gray-200',
       iconBg: 'bg-red-100 text-red-600',
       badge: 'bg-red-50 text-red-700 border-red-200',
@@ -223,16 +223,18 @@ export default function Dashboard() {
     communications,
     projects,
     loadingProjects,
+    apiError,
   } = useApp();
 
   if (loadingProjects && projects.length === 0) {
     return <PageLoader />;
   }
+  if (apiError) return <p className="text-sm text-red-700" role="alert">{apiError}</p>;
 
   const stats       = getDashboardStats();
   const attention   = getNeedsAttention();
   const recent      = getRecentCommunications(5);
-  const mainProject = projects.find(p => p.name === 'Modern Villa' || p.id === 'proj-001') || projects[0];
+  const mainProject = projects.find(project => project.status === 'active') || projects[0];
   const mainStats   = mainProject ? getProjectStats(mainProject.id) : null;
 
   // Map communications for fast lookup of context tags
@@ -244,28 +246,20 @@ export default function Dashboard() {
   return (
     <div className="animate-fade-in space-y-8">
 
-      {/* Header — Personalized Intelligence Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-gray-100">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">
-            <Building2 className="w-3.5 h-3.5" />
-            <span>Modern Villa · Project Intelligence</span>
-          </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-            {getTimeGreeting()}, Sarthak
+            Project Dashboard
           </h1>
           <p className="text-sm text-gray-500 mt-0.5">
-            What needs your attention across project communication today
+            Review pending actions, open decisions, and active risks across your projects.
           </p>
         </div>
 
-        <button
-          onClick={() => navigate(mainProject ? `/projects/${mainProject.id}/add-communication` : '/projects')}
-          className="btn-primary text-xs self-start sm:self-auto shadow-sm"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          Add & Analyze Communication
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn-secondary" to="/projects?action=join">Join project</Link>
+          <Link className="btn-primary" to="/projects?action=create">Create project</Link>
+        </div>
       </div>
 
       {/* Primary Project Intelligence Banner */}
@@ -274,13 +268,12 @@ export default function Dashboard() {
           onClick={() => navigate(`/projects/${mainProject.id}`)}
           className="w-full text-left bg-slate-900 rounded-2xl p-6 text-white group hover:bg-slate-800 transition-all duration-200 cursor-pointer shadow-md border border-slate-800 relative overflow-hidden"
         >
-          <div className="absolute right-0 top-0 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                  Primary Active Workspace
+                  {mainProject.status}
                 </span>
                 <span className="text-xs text-slate-400">{mainProject.location}</span>
               </div>

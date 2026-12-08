@@ -11,6 +11,7 @@ import { formatRelativeTime, getSeverityColor } from '../utils/formatters';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageLoader } from '../components/ui/LoadingSpinner';
 import { DeleteConfirmModal } from '../components/ui/DeleteConfirmModal';
+import ProjectTeam from '../components/projects/ProjectTeam';
 
 export default function ProjectDetail() {
   const { id } = useParams();
@@ -68,6 +69,7 @@ export default function ProjectDetail() {
   }
 
   const pendingActions  = actions.filter(a => a.status === 'pending');
+  const isAdmin = project.role === 'admin';
   const highActions     = actions.filter(a => a.priority?.toLowerCase() === 'high' && a.status === 'pending');
   const openDecisions   = decisions.filter(d => d.status === 'open' || d.status === 'pending');
   const displayedActions = highActions.length > 0 ? highActions : pendingActions;
@@ -146,7 +148,11 @@ export default function ProjectDetail() {
               )}
             </div>
 
-            <div className="flex items-center gap-2.5 flex-shrink-0 self-start sm:self-center">
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+              {isAdmin && <button type="button" onClick={() => setActiveTab('team')} className="btn-secondary text-xs">
+                Manage access
+              </button>}
+              {isAdmin && (
               <button
                 type="button"
                 onClick={handleDeleteProject}
@@ -156,6 +162,7 @@ export default function ProjectDetail() {
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete</span>
               </button>
+              )}
               <button
                 onClick={() => navigate(`/projects/${id}/add-communication`)}
                 className="btn-primary text-xs shadow-sm"
@@ -174,6 +181,7 @@ export default function ProjectDetail() {
               { id: 'actions',        label: 'Actions',        count: pendingActions.length, badgeColor: 'bg-red-100 text-red-700' },
               { id: 'decisions',      label: 'Decisions',      count: openDecisions.length,  badgeColor: 'bg-violet-100 text-violet-700' },
               { id: 'risks',          label: 'Risks',          count: risks.length,          badgeColor: 'bg-amber-100 text-amber-700' },
+              ...(isAdmin ? [{ id: 'team', label: 'Team', count: null }] : []),
             ].map(tab => {
               const isActive = activeTab === tab.id;
               return (
@@ -516,7 +524,7 @@ export default function ProjectDetail() {
                   </p>
 
                   <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-50 text-xs">
-                    <span className="text-[11px] font-mono text-gray-400">ID: {comm.id}</span>
+                    <span className="text-slate-500">{comm.postedByName && `Posted by ${comm.postedByName}`}</span>
                     {comm.hasInsight && comm.insightId ? (
                       <button
                         onClick={(e) => {
@@ -529,7 +537,7 @@ export default function ProjectDetail() {
                         <span>View AI Extraction</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
-                    ) : (
+                    ) : isAdmin && (
                       <button
                         onClick={async (e) => {
                           e.stopPropagation();
@@ -547,7 +555,7 @@ export default function ProjectDetail() {
                             if (rawMsg.includes('quota') || rawMsg.includes('RESOURCE_EXHAUSTED') || rawMsg.includes('429')) {
                               displayMsg = 'Gemini API free tier quota limit reached. Please wait a moment and try again.';
                             } else if (rawMsg.includes('Unable to connect') || rawMsg.includes('Failed to fetch') || rawMsg.includes('network')) {
-                              displayMsg = 'Unable to connect to the ArchFlow backend server. Please verify that the backend is running.';
+                              displayMsg = 'Unable to connect to the ClearFlow backend server. Please verify that the backend is running.';
                             } else if (rawMsg && !rawMsg.includes('{') && !rawMsg.includes('at ') && rawMsg.length < 150) {
                               displayMsg = rawMsg;
                             }
@@ -569,6 +577,8 @@ export default function ProjectDetail() {
           )}
         </div>
       )}
+
+      {activeTab === 'team' && isAdmin && <ProjectTeam key={id} projectId={id} />}
 
       {/* TAB CONTENT 3: ACTIONS */}
       {activeTab === 'actions' && (

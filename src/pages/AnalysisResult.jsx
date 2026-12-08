@@ -102,13 +102,13 @@ export default function AnalysisResult() {
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md flex-shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm flex-shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
-                  What Did ArchFlow Understand?
+                  What Did ClearFlow Understand?
                 </h1>
                 <span className="px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase bg-blue-50 text-blue-700 rounded-md border border-blue-200">
                   AI Intelligence
@@ -393,7 +393,7 @@ export default function AnalysisResult() {
           </div>
 
           <p className="text-xs text-blue-900 bg-blue-50/70 p-3 rounded-lg border border-blue-100 font-medium leading-relaxed">
-            Based on this communication, ArchFlow extracted {actions.length} action{actions.length !== 1 ? 's' : ''}, {decisions.length} decision{decisions.length !== 1 ? 's' : ''}, and {risks.length} risk{risks.length !== 1 ? 's' : ''}. Every item retains an unalterable link to this source message.
+            Based on this communication, ClearFlow extracted {actions.length} action{actions.length !== 1 ? 's' : ''}, {decisions.length} decision{decisions.length !== 1 ? 's' : ''}, and {risks.length} risk{risks.length !== 1 ? 's' : ''}. Every item retains an unalterable link to this source message.
           </p>
         </div>
       )}

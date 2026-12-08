@@ -112,9 +112,8 @@ export function Select({
           className={[
             'absolute z-50 mt-1.5 w-full min-w-[10rem]',
             'bg-white border border-gray-200 rounded-xl shadow-xl',
-            'py-1 overflow-y-auto',
+            'max-h-64 py-1 overflow-y-auto',
           ].join(' ')}
-          style={{ maxHeight: '16rem' }}
         >
           {normalized.map(opt => {
             const isActive = opt.value === value;

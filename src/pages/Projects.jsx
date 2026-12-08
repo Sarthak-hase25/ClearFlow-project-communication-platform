@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, MapPin, MessageSquare, Zap, CheckCircle, AlertTriangle, X, ArrowRight, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus, KeyRound, MapPin, MessageSquare, Zap, CheckCircle, AlertTriangle, X, ArrowRight, Trash2 } from 'lucide-react';
 import { useApp } from '../hooks/useAppState';
 import { ProjectStatusBadge } from '../components/ui/Badges';
 import { Select } from '../components/ui/Select';
@@ -22,7 +22,6 @@ function NewProjectModal({ onClose, onSave }) {
     setError('');
     try {
       await onSave(form);
-      onClose();
     } catch (err) {
       setError(err.message || 'Failed to create project.');
       setSaving(false);
@@ -52,13 +51,15 @@ function NewProjectModal({ onClose, onSave }) {
         </div>
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1.5">Project Name *</label>
+            <label htmlFor="new-project-name" className="block text-xs font-semibold text-gray-700 mb-1.5">Project name</label>
             <input
+              id="new-project-name"
+              required
+              maxLength={200}
               className="input text-xs sm:text-sm"
               placeholder="e.g. Modern Villa"
               value={form.name}
               onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-              required
             />
           </div>
           <div>
@@ -105,6 +106,54 @@ function NewProjectModal({ onClose, onSave }) {
   );
 }
 
+function JoinProjectDialog({ onClose, onJoin }) {
+  const dialog = useRef(null);
+  const [code, setCode] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (joining) return;
+    setJoining(true);
+    setError('');
+    try {
+      await onJoin(code);
+    } catch (err) {
+      setError(err.message);
+      setJoining(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialog} aria-labelledby="join-project-title"
+      onCancel={event => { event.preventDefault(); if (!joining) onClose(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl backdrop:bg-black/50">
+      <h2 id="join-project-title" className="text-lg font-semibold text-slate-900">Join a project</h2>
+      <p className="mt-1 text-sm text-slate-600">Enter the code shared by the project admin.</p>
+      <form onSubmit={submit} className="mt-4 space-y-4">
+        <label htmlFor="project-join-code" className="block text-sm font-medium">
+          Project code
+          <input id="project-join-code" className="input mt-1 font-mono" value={code}
+            onChange={event => setCode(event.target.value)} required maxLength={64}
+            autoComplete="off" autoCapitalize="none" spellCheck={false} />
+        </label>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={joining}>Cancel</button>
+          <button type="submit" className="btn-primary" disabled={joining || !code.trim()}>
+            {joining ? 'Joining…' : 'Join project'}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 function ProjectCard({ project, stats, onDelete }) {
   const navigate = useNavigate();
   return (
@@ -117,13 +166,14 @@ function ProjectCard({ project, stats, onDelete }) {
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <ProjectStatusBadge status={project.status} />
             <span className="text-xs text-gray-400 font-medium">{project.type}</span>
+            <span className="text-xs text-slate-600">{project.role === 'admin' ? 'Admin' : 'Member'}</span>
           </div>
           <h3 className="text-base font-bold text-gray-900 group-hover:text-blue-700 transition-colors leading-snug">
-            {project.name}
+            <Link to={`/projects/${project.id}`} onClick={event => event.stopPropagation()}>{project.name}</Link>
           </h3>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          <button
+          {project.role === 'admin' && <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
@@ -134,7 +184,7 @@ function ProjectCard({ project, stats, onDelete }) {
             aria-label={`Delete ${project.name}`}
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </button>}
           <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-blue-500 transition-colors" />
         </div>
       </div>
@@ -178,8 +228,11 @@ function ProjectCard({ project, stats, onDelete }) {
 }
 
 export default function Projects() {
-  const { projects, addProject, deleteProject, getProjectStats, loadingProjects, apiError, refreshData } = useApp();
-  const [showModal, setShowModal] = useState(false);
+  const { projects, addProject, joinProject, deleteProject, getProjectStats, loadingProjects, apiError, refreshData } = useApp();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode = searchParams.get('action');
+  const openForm = action => setSearchParams(action ? { action } : {}, { replace: true });
   const [projectToDelete, setProjectToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -208,11 +261,20 @@ export default function Projects() {
 
   return (
     <div className="animate-fade-in space-y-8">
-      {showModal && (
+      {mode === 'create' && (
         <NewProjectModal
-          onClose={() => setShowModal(false)}
-          onSave={addProject}
+          onClose={() => openForm(null)}
+          onSave={async data => {
+            const project = await addProject(data);
+            navigate(`/projects/${project.id}`, { replace: true });
+          }}
         />
+      )}
+      {mode === 'join' && (
+        <JoinProjectDialog onClose={() => openForm(null)} onJoin={async code => {
+          const project = await joinProject(code);
+          navigate(`/projects/${project.id}`, { replace: true });
+        }} />
       )}
 
       <DeleteConfirmModal
@@ -230,17 +292,21 @@ export default function Projects() {
       />
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
           <p className="text-sm text-gray-500 mt-0.5">
             {loadingProjects ? 'Loading projects…' : `${projects.length} project${projects.length !== 1 ? 's' : ''}`}
           </p>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn-primary flex-shrink-0">
-          <Plus className="w-4 h-4" />
-          New Project
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => openForm('join')} className="btn-secondary">
+            <KeyRound className="w-4 h-4" /> Join project
+          </button>
+          <button onClick={() => openForm('create')} className="btn-primary">
+            <Plus className="w-4 h-4" /> Create project
+          </button>
+        </div>
       </div>
 
       {loadingProjects ? (
@@ -256,13 +322,7 @@ export default function Projects() {
         <EmptyState
           icon="projects"
           title="No projects yet"
-          description="Create your first project to start capturing and analyzing project communications."
-          action={
-            <button onClick={() => setShowModal(true)} className="btn-primary">
-              <Plus className="w-4 h-4" />
-              Create Project
-            </button>
-          }
+          description="Create a project or join one with a code from its admin."
         />
       ) : (
         <>

@@ -278,7 +278,7 @@ export default function InsightDetail() {
             <div className="p-3.5 bg-blue-50/70 rounded-xl border border-blue-100 text-xs text-blue-900 leading-relaxed">
               <strong className="font-semibold text-blue-950">Source Traceability: </strong>
               This {itemTypeLabel.toLowerCase()} was derived directly from {communication.sender}'s {communication.source} message.
-              ArchFlow permanently preserves this link so team members, contractors, and clients have full accountability for project requirements without disputes.
+              ClearFlow permanently preserves this link so team members, contractors, and clients have full accountability for project requirements without disputes.
             </div>
           </div>
         ) : (

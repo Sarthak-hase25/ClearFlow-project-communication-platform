@@ -1,13 +1,14 @@
 // ============================================================
-// ARCHFLOW — CENTRALIZED API CLIENT
+// CLEARFLOW — CENTRALIZED API CLIENT
 // Connects frontend to the Express/MongoDB/Gemini backend.
 // ============================================================
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+const apiBaseUrl = '/api';
 
 // ─── Source Type Mappings ─────────────────────────────────────
 
 export const SOURCE_TYPE_TO_DISPLAY = {
+  team_update: 'Team Update',
   client: 'Client',
   architect: 'Architect',
   contractor: 'Contractor',
@@ -20,6 +21,7 @@ export const SOURCE_TYPE_TO_DISPLAY = {
 };
 
 export const DISPLAY_TO_SOURCE_TYPE = {
+  'Team Update': 'team_update',
   'Client': 'client',
   'Architect': 'architect',
   'Contractor': 'contractor',
@@ -53,6 +55,7 @@ export function normalizeProject(p) {
     id,
     _id: id,
     name: p.name || 'Untitled Project',
+    role: p.role,
     description: p.description || '',
     type,
     status: p.status || 'active',
@@ -83,6 +86,7 @@ export function normalizeCommunication(c) {
     sourceType: c.sourceType || DISPLAY_TO_SOURCE_TYPE[displaySource] || 'other',
     sender,
     senderName: c.senderName || sender,
+    postedByName: c.postedByName || null,
     senderRole: c.senderRole || null,
     subject: c.subject || '',
     message,
@@ -170,25 +174,22 @@ export function normalizeRisk(r) {
 // ─── Fetch Wrapper ────────────────────────────────────────────
 
 async function request(path, options = {}) {
-  const url = `${API_BASE_URL}${path}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {}),
-  };
+  const url = `${apiBaseUrl}${path}`;
+  const headers = new Headers(options.headers);
+  if (options.body) headers.set('Content-Type', 'application/json');
+  if (options.method && options.method !== 'GET') headers.set('X-ArchFlow-Request', '1');
 
   let response;
   try {
-    response = await fetch(url, { ...options, headers });
-  } catch (netErr) {
-    console.error(`[API] Network error requesting ${url}:`, netErr);
-    throw new Error('Unable to connect to the ArchFlow server. Please check your network connection or ensure the backend is running.');
+    response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
+  } catch {
+    throw new Error('Unable to connect to the ClearFlow server. Please check your network connection or ensure the backend is running.');
   }
 
   let json;
   try {
     json = await response.json();
-  } catch (parseErr) {
-    console.error(`[API] Failed to parse JSON from ${url}:`, parseErr);
+  } catch {
     throw new Error(`Server returned status ${response.status} with unexpected format.`);
   }
 
@@ -196,7 +197,9 @@ async function request(path, options = {}) {
     const errorMsg = json?.message || `Request failed with status ${response.status}`;
     const err = new Error(errorMsg);
     err.status = response.status;
-    err.data = json;
+    if (response.status === 401 && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event('clearflow:session-expired'));
+    }
     throw err;
   }
 
@@ -206,14 +209,46 @@ async function request(path, options = {}) {
 // ─── API Client Methods ───────────────────────────────────────
 
 export const api = {
+  getSession() {
+    return request('/auth/session');
+  },
+
+  signIn(credentials) {
+    return request('/auth/login', { method: 'POST', body: JSON.stringify(credentials) });
+  },
+
+  register(credentials) {
+    return request('/auth/register', { method: 'POST', body: JSON.stringify(credentials) });
+  },
+
+  signOut() {
+    return request('/auth/logout', { method: 'POST' });
+  },
+
   // ── Projects
+  async getWorkspace() {
+    const data = await request('/workspace');
+    const insights = data.insights.map(normalizeInsight);
+    const insightByCommunication = new Map(insights.map(insight => [insight.communicationId, insight.id]));
+    return {
+      projects: data.projects.map(normalizeProject),
+      communications: data.communications.map(item => normalizeCommunication({
+        ...item, insightId: insightByCommunication.get(item._id),
+      })),
+      insights,
+      actions: data.actions.map(normalizeAction),
+      decisions: data.decisions.map(normalizeDecision),
+      risks: data.risks.map(normalizeRisk),
+    };
+  },
+
   async getProjects() {
     const data = await request('/projects');
     return Array.isArray(data) ? data.map(normalizeProject) : [];
   },
 
   async getProject(id) {
-    const data = await request(`/projects/${id}`);
+    const data = await request(`/projects/${encodeURIComponent(id)}`);
     return normalizeProject(data);
   },
 
@@ -224,29 +259,48 @@ export const api = {
       status: projectData.status || 'active',
       location: projectData.location || null,
       clientName: projectData.clientName || null,
+      type: projectData.type || 'Residential',
     };
     const data = await request('/projects', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    return normalizeProject({
-      ...data,
-      type: projectData.type || 'Residential',
-    });
+    return normalizeProject(data);
   },
 
   async deleteProject(id) {
-    return request(`/projects/${id}`, { method: 'DELETE' });
+    return request(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async joinProject(code) {
+    const data = await request('/projects/join', { method: 'POST', body: JSON.stringify({ code }) });
+    return normalizeProject(data);
+  },
+
+  getProjectTeam(id) {
+    return request(`/projects/${encodeURIComponent(id)}/team`);
+  },
+
+  createProjectCode(id) {
+    return request(`/projects/${encodeURIComponent(id)}/codes`, { method: 'POST' });
+  },
+
+  revokeProjectCode(id, codeId) {
+    return request(`/projects/${encodeURIComponent(id)}/codes/${encodeURIComponent(codeId)}`, { method: 'DELETE' });
+  },
+
+  removeProjectMember(id, memberId) {
+    return request(`/projects/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`, { method: 'DELETE' });
   },
 
   // ── Communications
   async getCommunications(projectId) {
-    const data = await request(`/projects/${projectId}/communications`);
+    const data = await request(`/projects/${encodeURIComponent(projectId)}/communications`);
     return Array.isArray(data) ? data.map(normalizeCommunication) : [];
   },
 
   async getCommunication(id) {
-    const data = await request(`/communications/${id}`);
+    const data = await request(`/communications/${encodeURIComponent(id)}`);
     return normalizeCommunication(data);
   },
 
@@ -263,7 +317,7 @@ export const api = {
       communicationDate: commData.timestamp || commData.communicationDate || new Date().toISOString(),
     };
 
-    const data = await request(`/projects/${projectId}/communications`, {
+    const data = await request(`/projects/${encodeURIComponent(projectId)}/communications`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -272,7 +326,7 @@ export const api = {
 
   // ── Analyze Communication
   async analyzeCommunication(id) {
-    const data = await request(`/communications/${id}/analyze`, {
+    const data = await request(`/communications/${encodeURIComponent(id)}/analyze`, {
       method: 'POST',
     });
 
@@ -293,7 +347,7 @@ export const api = {
 
   // ── Project Intelligence (Phase 3F)
   async getProjectIntelligence(projectId) {
-    const data = await request(`/projects/${projectId}/intelligence`);
+    const data = await request(`/projects/${encodeURIComponent(projectId)}/intelligence`);
     return {
       insights: Array.isArray(data?.insights) ? data.insights.map(normalizeInsight) : [],
       actions: Array.isArray(data?.actions) ? data.actions.map(normalizeAction) : [],
@@ -303,32 +357,32 @@ export const api = {
   },
 
   async getInsights(projectId) {
-    const data = await request(`/projects/${projectId}/insights`);
+    const data = await request(`/projects/${encodeURIComponent(projectId)}/insights`);
     return Array.isArray(data) ? data.map(normalizeInsight) : [];
   },
 
   async getActions(projectId) {
-    const data = await request(`/projects/${projectId}/actions`);
+    const data = await request(`/projects/${encodeURIComponent(projectId)}/actions`);
     return Array.isArray(data) ? data.map(normalizeAction) : [];
   },
 
   async getDecisions(projectId) {
-    const data = await request(`/projects/${projectId}/decisions`);
+    const data = await request(`/projects/${encodeURIComponent(projectId)}/decisions`);
     return Array.isArray(data) ? data.map(normalizeDecision) : [];
   },
 
   async getRisks(projectId) {
-    const data = await request(`/projects/${projectId}/risks`);
+    const data = await request(`/projects/${encodeURIComponent(projectId)}/risks`);
     return Array.isArray(data) ? data.map(normalizeRisk) : [];
   },
 
   async getInsight(id) {
-    const data = await request(`/insights/${id}`);
+    const data = await request(`/insights/${encodeURIComponent(id)}`);
     return normalizeInsight(data);
   },
 
   async updateActionStatus(id, status) {
-    const data = await request(`/actions/${id}/status`, {
+    const data = await request(`/actions/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });
@@ -336,7 +390,7 @@ export const api = {
   },
 
   async updateDecisionStatus(id, status) {
-    const data = await request(`/decisions/${id}/status`, {
+    const data = await request(`/decisions/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });

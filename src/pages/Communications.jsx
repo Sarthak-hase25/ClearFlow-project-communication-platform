@@ -8,7 +8,7 @@ import { formatRelativeTime } from '../utils/formatters';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageLoader } from '../components/ui/LoadingSpinner';
 
-const SOURCES = ['All', 'Client', 'Architect', 'Contractor', 'Supplier', 'Consultant', 'Site Update', 'Drawing Update', 'Email', 'Other'];
+const SOURCES = ['All', 'Team Update', 'Client', 'Architect', 'Contractor', 'Supplier', 'Consultant', 'Site Update', 'Drawing Update', 'Email', 'Other'];
 
 function CommunicationCard({ comm, project, onClick, onAnalyze, isAnalyzing }) {
   return (
@@ -46,7 +46,7 @@ function CommunicationCard({ comm, project, onClick, onAnalyze, isAnalyzing }) {
             <span>View Intelligence Analysis</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </span>
-        ) : (
+        ) : project?.role === 'admin' && (
           <button
             type="button"
             onClick={(e) => {
@@ -118,7 +118,7 @@ export default function Communications() {
       if (rawMsg.includes('quota') || rawMsg.includes('RESOURCE_EXHAUSTED') || rawMsg.includes('429')) {
         displayMsg = 'Gemini API free tier quota limit reached. Please wait a moment and try again.';
       } else if (rawMsg.includes('Unable to connect') || rawMsg.includes('Failed to fetch') || rawMsg.includes('network')) {
-        displayMsg = 'Unable to connect to the ArchFlow backend server. Please verify that the backend is running.';
+        displayMsg = 'Unable to connect to the ClearFlow backend server. Please verify that the backend is running.';
       } else if (rawMsg && !rawMsg.includes('{') && !rawMsg.includes('at ') && rawMsg.length < 150) {
         displayMsg = rawMsg;
       }
@@ -154,10 +154,10 @@ export default function Communications() {
             </button>
           )}
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
-            {project ? `${project.name} — Communications` : 'Project Communications'}
+            {project ? `Communications for ${project.name}` : 'Project Communications'}
           </h1>
           <p className="text-sm text-gray-500 mt-0.5">
-            The single source of truth: raw communication channels captured and analyzed by ArchFlow
+            The single source of truth: raw communication channels captured and analyzed by ClearFlow
           </p>
         </div>
 

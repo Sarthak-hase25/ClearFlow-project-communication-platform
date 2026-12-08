@@ -2,7 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, FolderOpen, MessageSquare, Zap,
   CheckCircle, AlertTriangle, User, ChevronLeft,
-  ChevronRight, Building2,
+  ChevronRight, Building2, LogOut,
 } from 'lucide-react';
 
 const navItems = [
@@ -14,7 +14,7 @@ const navItems = [
   { to: '/risks',         icon: AlertTriangle,   label: 'Risks'          },
 ];
 
-export function Sidebar({ collapsed, onToggle }) {
+export function Sidebar({ collapsed, onToggle, user, onSignOut, signingOut }) {
   const location = useLocation();
 
   const isActive = (to) => {
@@ -38,7 +38,7 @@ export function Sidebar({ collapsed, onToggle }) {
         </div>
         {!collapsed && (
           <div className="min-w-0">
-            <p className="text-white font-semibold text-sm leading-tight">ArchFlow</p>
+            <p className="text-white font-semibold text-sm leading-tight">ClearFlow</p>
             <p className="text-slate-400 text-[10px] leading-tight truncate">Project Intelligence</p>
           </div>
         )}
@@ -72,11 +72,16 @@ export function Sidebar({ collapsed, onToggle }) {
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-200 truncate">Demo User</p>
-              <p className="text-[10px] text-slate-400 truncate">ArchFlow Team</p>
+              <p className="text-xs font-medium text-slate-200 truncate">{user.name}</p>
             </div>
           )}
         </div>
+
+        <button type="button" onClick={onSignOut} disabled={signingOut} aria-label="Sign out"
+          className={`nav-link w-full ${collapsed ? 'justify-center px-0' : ''}`}>
+          <LogOut className="w-4 h-4 flex-shrink-0" />
+          {!collapsed && <span className="text-xs">{signingOut ? 'Signing out…' : 'Sign out'}</span>}
+        </button>
 
         {/* Collapse toggle */}
         <button

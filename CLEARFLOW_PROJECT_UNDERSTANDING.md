@@ -1,6 +1,6 @@
-﻿# ArchFlow — Project Understanding
+﻿# ClearFlow — Project Understanding
 
-This document summarizes my understanding of the ArchFlow project based on the provided hackathon brief.
+This document summarizes my understanding of the ClearFlow project based on the provided hackathon brief.
 It is not a specification. It is a record of what has been agreed and what I understand the project to be.
 
 ---
@@ -65,20 +65,20 @@ This leads to delays, errors, and miscommunication on projects.
 
 ## 4. Our Solution
 
-**ArchFlow** is an AI-powered project communication intelligence tool for architecture, construction, and design projects.
+**ClearFlow** is an AI-powered project communication intelligence tool for architecture, construction, and design projects.
 
 Tagline: *"Turn project conversations into clear actions."*
 
 How it solves the problem:
-1. A team member adds a raw project communication into ArchFlow (a client message, a contractor update, a site note, etc.)
-2. ArchFlow sends that communication to the Gemini AI (via the backend)
+1. A team member adds a raw project communication into ClearFlow (a client message, a contractor update, a site note, etc.)
+2. ClearFlow sends that communication to the Gemini AI (via the backend)
 3. Gemini analyzes the communication and returns structured information
-4. ArchFlow displays a clean, organized summary with extracted actions, decisions, and risks
+4. ClearFlow displays a clean, organized summary with extracted actions, decisions, and risks
 5. Every extracted item links back to the original communication so nothing appears to be invented
 6. The project dashboard shows the team what actually needs their attention right now
 
-ArchFlow is not a chatbot.
-ArchFlow is not a task manager.
+ClearFlow is not a chatbot.
+ClearFlow is not a task manager.
 It is an intelligence layer that sits on top of project communication and helps teams see clearly.
 
 ---
@@ -330,27 +330,27 @@ The application should look and feel like a real, professional SaaS product buil
 
 ## 12. Product Differentiator
 
-**What ArchFlow is NOT:**
+**What ClearFlow is NOT:**
 - Not a chatbot
 - Not a to-do list application
 - Not a CRM
 - Not a generic project management tool
 
-**What ArchFlow IS:**
+**What ClearFlow IS:**
 An intelligence layer that sits on top of project communication.
 
 The core positioning:
 
 > Project teams do not have a communication problem.
 > They have an information problem.
-> ArchFlow turns messy conversations into clear project intelligence.
+> ClearFlow turns messy conversations into clear project intelligence.
 
 The differentiator is that communication is the **starting point** of every workflow.
 The AI does not generate tasks randomly. It extracts them from real communication.
 Every extracted item is traceable back to the exact message it came from.
 The team can verify the AI output at any time.
 
-This makes ArchFlow trustworthy, not just impressive-looking.
+This makes ClearFlow trustworthy, not just impressive-looking.
 
 ---
 
@@ -433,7 +433,7 @@ The demo should tell a story. It should not just be a screen tour.
 
 Expected 3-5 minute demo flow:
 
-1. **Open ArchFlow** — show the landing or dashboard screen
+1. **Open ClearFlow** — show the landing or dashboard screen
 2. **Open the Modern Villa project** — introduce the demo project
 3. **Show existing communications** — demonstrate that there are already several messages in the system (from client, contractor, supplier, etc.)
 4. **Add a new communication** — paste or type a realistic project message (e.g., a client message about bathroom tiles and a contractor request for drawings)

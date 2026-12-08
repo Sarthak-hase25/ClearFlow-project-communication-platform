@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
  * Throws and exits if the connection cannot be established — the server
  * should not silently start without a valid database connection.
  */
-async function connectDB() {
+async function connectDB({ attempts = 3, ...connectionOptions } = {}) {
   const uri = process.env.MONGODB_URI;
 
   if (!uri || uri === 'your_mongodb_atlas_connection_string') {
@@ -15,22 +15,21 @@ async function connectDB() {
     );
   }
 
-  let attempts = 0;
-  while (attempts < 3) {
-    attempts++;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const conn = await mongoose.connect(uri, {
         serverSelectionTimeoutMS: 5000,
         family: 4,
+        ...connectionOptions,
       });
 
       console.info('MongoDB connected.');
       return conn;
     } catch (err) {
-      if (attempts >= 3) {
+      if (attempt === attempts) {
         throw err;
       }
-      console.log(`MongoDB connect attempt ${attempts} timed out, retrying in 2s...`);
+      console.log(`MongoDB connect attempt ${attempt} timed out, retrying in 2s...`);
       await new Promise(r => setTimeout(r, 2000));
     }
   }

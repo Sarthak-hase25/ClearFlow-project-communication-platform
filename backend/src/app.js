@@ -15,7 +15,7 @@ const communicationRoutes = require('./routes/communicationRoutes');
 const intelligenceRoutes = require('./routes/intelligenceRoutes');
 const workspaceRoutes = require('./routes/workspaceRoutes');
 
-function createApp() {
+function createApp({ serveFrontend = true } = {}) {
   const production = process.env.NODE_ENV === 'production';
   const origins = (process.env.CLIENT_URL || (production ? '' : 'http://localhost:5173'))
     .split(',').map(origin => origin.trim()).filter(Boolean);
@@ -30,6 +30,7 @@ function createApp() {
   const app = express();
   const trustedProxies = (process.env.TRUSTED_PROXY_CIDRS || '').split(',').map(value => value.trim()).filter(Boolean);
   if (trustedProxies.length) app.set('trust proxy', trustedProxies);
+  else if (process.env.VERCEL === '1') app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.set('query parser', 'simple');
   app.use(helmet({
@@ -107,18 +108,20 @@ function createApp() {
   api.use((req, res) => res.status(404).json({ success: false, message: 'API route not found.' }));
   app.use('/api', api);
 
-  const frontend = path.resolve(__dirname, '../../dist');
-  app.use((req, res, next) => {
-    if (decodeURIComponent(req.path).toLowerCase().endsWith('.map')) return res.sendStatus(404);
-    next();
-  });
-  app.use(express.static(frontend, { dotfiles: 'deny' }));
-  app.get(/^(?!\/assets\/)/, (req, res, next) => {
-    if (!req.accepts('html') || path.extname(req.path)) return next();
-    res.sendFile(path.join(frontend, 'index.html'), { cacheControl: false }, err => {
-      if (err) next(err);
+  if (serveFrontend) {
+    const frontend = path.resolve(__dirname, '../../dist');
+    app.use((req, res, next) => {
+      if (decodeURIComponent(req.path).toLowerCase().endsWith('.map')) return res.sendStatus(404);
+      next();
     });
-  });
+    app.use(express.static(frontend, { dotfiles: 'deny' }));
+    app.get(/^(?!\/assets\/)/, (req, res, next) => {
+      if (!req.accepts('html') || path.extname(req.path)) return next();
+      res.sendFile(path.join(frontend, 'index.html'), { cacheControl: false }, err => {
+        if (err) next(err);
+      });
+    });
+  }
   app.use(errorHandler);
   return app;
 }

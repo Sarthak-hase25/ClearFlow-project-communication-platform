@@ -27,11 +27,11 @@ Use Node.js 22.12 or newer. Run `npm ci` from the repository root to install dep
 
 Run `npm run lint`, `npm run build`, and `npm --prefix backend test`. The integration test uses disposable MongoDB and a substitute for Gemini. It accepts a preinstalled MongoDB binary through `MONGOMS_SYSTEM_BINARY`.
 
-## Deploy a Vercel preview
+## Deploy with Vercel and Render
 
-Use the repository root and the **Vite** preset. Keep Vercel's install command set to the repository default so it installs both packages. Vercel serves the Vite build and runs the Express API under `/api` through a Node.js function.
+Deploy the frontend from the repository root using Vercel's **Vite** preset. The rewrite in `vercel.json` proxies `/api` to the Render service so the browser can use same-origin session cookies.
 
-In **Settings → Environment Variables**, configure `MONGODB_URI` for a preview MongoDB replica set reachable from Vercel. Set `CLIENT_URL` to the exact HTTPS preview origin when using an alias that differs from Vercel's generated domains. Use a separate `GEMINI_API_KEY` if the preview needs live analysis. Keep those keys in the server environment.
+On Render, set `NODE_ENV=production`, `CLIENT_URL` to the frontend's exact HTTPS origin, and `MONGODB_URI` to a MongoDB replica set reachable from Render. Set `GEMINI_API_KEY` on Render if live analysis is enabled. For preview testing, add the preview's exact origin to the allowlist of its corresponding Render backend.
 
 After redeploying, check that `/api/health` returns JSON with HTTP 200 and `/api/auth/session` returns JSON with HTTP 401 in a signed-out browser. Then test sign-in and joining a project on the preview.
 

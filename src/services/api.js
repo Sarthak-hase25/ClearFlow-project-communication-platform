@@ -190,7 +190,7 @@ async function request(path, options = {}) {
   try {
     json = await response.json();
   } catch {
-    throw new Error(`Server returned status ${response.status} with unexpected format.`);
+    throw new Error('The ClearFlow API is unavailable or returned an invalid response.');
   }
 
   if (!response.ok || !json.success) {
